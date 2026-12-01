@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{TEN_APP_MAU}} — Phân tích app mẫu</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --text:#1d2330; --muted:#667085; --line:#e4e7ec;
+          --p0:#b42318; --p0-bg:#fdecea; --p1:#b54708; --p1-bg:#fef3e6; --p2:#475467; --p2-bg:#eef0f3; --accent:#3559e0; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+  main { max-width:1040px; margin:0 auto; padding:24px 16px 48px; }
+  header h1 { margin:0 0 4px; font-size:24px; }
+  header p { margin:2px 0; color:var(--muted); }
+  section { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:18px 20px; margin-top:16px; }
+  h2 { font-size:17px; margin:0 0 12px; }
+  h3 { font-size:15px; margin:14px 0 6px; }
+  .muted { color:var(--muted); font-size:13px; }
+  .table-wrap { overflow-x:auto; }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th, td { text-align:left; padding:9px 10px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--muted); font-weight:600; font-size:13px; white-space:nowrap; }
+  .chip { display:inline-block; padding:2px 9px; border-radius:999px; font-size:12px; font-weight:700; }
+  .p0 { color:var(--p0); background:var(--p0-bg); } .p1 { color:var(--p1); background:var(--p1-bg); } .p2 { color:var(--p2); background:var(--p2-bg); }
+  .leader { min-width:90px; border-left:2px dashed var(--line); color:var(--muted); }
+  .flow { background:var(--bg); border-radius:8px; padding:10px 12px; margin:6px 0; font-size:14px; }
+  .screens { display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:16px; }
+  .screens figure { margin:0; }
+  .screens img { width:100%; border-radius:10px; border:1px solid var(--line); }
+  .screens figcaption b { display:block; margin-top:6px; }
+  .screens ul { font-size:13px; }
+  ul { margin:0; padding-left:20px; } li { margin:3px 0; }
+</style>
+</head>
+<body>
+<main>
+
+<header>
+  <h1>Phân tích app mẫu: {{TEN_APP_MAU}}</h1>
+  <p>{{TEN_INTERN}} · {{NGAY}}</p>
+  <p>Link: <a href="{{LINK_APP_MAU}}">{{LINK_APP_MAU}}</a></p>
+  <p>Nguồn đã dùng: {{NGUON_DA_DUNG: mô tả Play / ảnh store / review / app thật}}</p>
+</header>
+
+<!-- 1. TỔNG QUAN -->
+<section>
+  <h2>1. Tổng quan app mẫu</h2>
+  <ul>
+    <li>Lượt tải / đánh giá: {{LUOT_TAI}} · {{RATING}}</li>
+    <li>App giải quyết vấn đề gì, cho ai: {{MO_TA_1_2_CAU}}</li>
+    <li>Kiếm tiền: {{ADS_IAP}}</li>
+  </ul>
+</section>
+
+<!-- 2. CORE FUNCTIONS -->
+<section>
+  <h2>2. Core functions</h2>
+  <p class="muted">Bắt buộc = thiếu thì không gọi là clone được · Nên có · Phụ = làm sau. Cột "Leader" để trống cho leader điền Duyệt / Bỏ / Sửa.</p>
+  <div class="table-wrap">
+  <table>
+    <thead>
+      <tr><th>Mã</th><th>Chức năng</th><th>Ưu tiên</th><th>Tiêu chí "đúng" (kiểm trên máy)</th><th>Nguồn data</th><th>Cách triển khai đề xuất</th><th>Bằng chứng</th><th class="leader">Leader</th></tr>
+    </thead>
+    <tbody>
+      <!-- Ưu tiên: <span class="chip p0">Bắt buộc</span> | <span class="chip p1">Nên có</span> | <span class="chip p2">Phụ</span> -->
+      <tr>
+        <td>CF01</td>
+        <td>{{CHUC_NANG}}</td>
+        <td><span class="chip p0">Bắt buộc</span></td>
+        <td>{{TIEU_CHI_DUNG}}</td>
+        <td>{{NGUON_DATA}}</td>
+        <td>{{API_THU_VIEN}}</td>
+        <td>{{MO_TA / ANH_SO / REVIEW / SUY_LUAN}}</td>
+        <td class="leader"></td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<!-- 3. LUỒNG UX -->
+<section>
+  <h2>3. Luồng UX</h2>
+  <h3>Lần mở đầu tiên</h3>
+  <div class="flow">{{Splash → Language → Onboarding → Xin quyền → Home}}</div>
+  <h3>{{TEN_LUONG_CHINH}}</h3>
+  <div class="flow">{{Màn A → Màn B → Màn C}}</div>
+</section>
+
+<!-- 4. UI MẪU -->
+<section>
+  <h2>4. UI mẫu (ảnh app mẫu)</h2>
+  <div class="screens">
+    <figure>
+      <img src="data:image/png;base64,{{BASE64}}" alt="{{TEN_MAN}}">
+      <figcaption><b>{{TEN_MAN}}</b>
+        <ul><li>{{THANH_PHAN_TREN_MAN}}</li></ul>
+      </figcaption>
+    </figure>
+  </div>
+</section>
+
+<!-- 5. MONETIZATION -->
+<section>
+  <h2>5. Monetization của app mẫu <span class="muted">(tham khảo, chưa triển khai)</span></h2>
+  <ul><li>{{LOAI_ADS — O_MAN_NAO / IAP / PAYWALL}}</li></ul>
+</section>
+
+<!-- 6. RỦI RO -->
+<section>
+  <h2>6. Rủi ro và cạm bẫy</h2>
+  <ul><li>{{KY_THUAT / BAN_QUYEN_CONTENT / CHINH_SACH_PLAY}}</li></ul>
+</section>
+
+<!-- 7. CÂU HỎI -->
+<section>
+  <h2>7. Cần leader quyết định</h2>
+  <ul><li>{{CAU_HOI — CAC_PHUONG_AN — DE_XUAT}}</li></ul>
+</section>
+
+</main>
+</body>
+</html>

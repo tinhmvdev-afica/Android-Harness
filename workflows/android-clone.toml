@@ -1,0 +1,58 @@
+# Configure real executable argv before init; empty commands deliberately fail init until configured.
+# For Windows .cmd/.bat tools, invoke cmd.exe /d /c explicitly; PowerShell scripts need pwsh -File.
+# For Codex, verify the installed CLI help and use its supported noninteractive invocation.
+# Commands inherit local permissions. cwd is a working directory, NOT a security sandbox.
+name = "android-clone"
+
+[[stages]]
+id = "apk-analysis"
+command = []
+outputs = ["analysis/rea-report.json"]
+checkpoint = true
+
+[[stages]]
+id = "documentation"
+command = []
+outputs = ["analysis/core-functions.md"]
+checkpoint = true
+
+[[stages]]
+id = "architecture"
+command = []
+outputs = ["specification/constitution.md"]
+checkpoint = true
+
+[[stages]]
+id = "specification"
+command = []
+outputs = ["specification/spec.md", "specification/plan.md", "specification/tasks.md"]
+checkpoint = true
+
+# Repeat implementation + independent review stages per feature before init.
+[[stages]]
+id = "implement-feature-001"
+source_git = "source"
+command = []
+outputs = ["reports/feature-001.md"]
+checkpoint = true
+
+[[stages]]
+id = "review-feature-001"
+source_git = "source"
+command = []
+outputs = ["reviews/feature-001.md"]
+checkpoint = true
+
+[[stages]]
+id = "verification"
+source_git = "source"
+command = []
+outputs = ["verification/results.json"]
+checkpoint = true
+
+[[stages]]
+id = "final-report"
+source_git = "source"
+command = []
+outputs = ["reports/final.md"]
+checkpoint = true

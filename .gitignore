@@ -1,0 +1,8 @@
+__pycache__/
+*.egg-info/
+.venv/
+build/
+dist/
+workspace/
+workflows/*.local.toml
+workflows/*.evidence.json

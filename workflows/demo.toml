@@ -1,0 +1,15 @@
+name = "checkpoint-demo"
+
+[[stages]]
+id = "analysis"
+command = ["{python}", "-c", "from pathlib import Path; Path('analysis/demo.txt').write_text('Demo analysis, not APK analysis', encoding='utf-8')"]
+outputs = ["analysis/demo.txt"]
+checkpoint = true
+timeout = 30
+
+[[stages]]
+id = "report"
+command = ["{python}", "-c", "from pathlib import Path; Path('reports/demo.txt').write_text('Demo pipeline completed', encoding='utf-8')"]
+outputs = ["reports/demo.txt"]
+checkpoint = false
+timeout = 30

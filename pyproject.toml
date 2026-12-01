@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "android-cloning-harness"
+version = "0.1.0"
+description = "Local checkpoint-based Android workflow runner"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.scripts]
+ach = "ach.cli:main"
+
+[tool.setuptools]
+packages = ["ach"]
