@@ -5,6 +5,7 @@ import signal
 import subprocess
 import sys
 import time
+import tempfile
 
 
 class WindowsJob:
@@ -108,20 +109,29 @@ class ProcessTree:
         self.process = None
         self.job = None
 
-    def start(self, command, cwd, log):
+    def start(self, command, cwd, log, *, stderr=None, env=None, input_path=None, interactive=False):
+        stderr = subprocess.STDOUT if stderr is None else stderr
         if os.name == "nt":
             self.job = WindowsJob()
             gate = str(Path(__file__).with_name("process_gate.py"))
-            self.process = subprocess.Popen([sys.executable, gate, *command], cwd=cwd, stdin=subprocess.PIPE,
-                                            stdout=log, stderr=subprocess.STDOUT,
+            forwarded = ["--stdin-file", str(input_path)] if input_path else (["--stdin-pipe"] if interactive else [])
+            self.process = subprocess.Popen([sys.executable, gate, *forwarded, *command], cwd=cwd, stdin=subprocess.PIPE,
+                                            stdout=log, stderr=stderr, env=env,
                                             creationflags=subprocess.CREATE_NEW_PROCESS_GROUP)
             self.job.assign(self.process)
             # No user command can start before job assignment succeeds.
             self.process.stdin.write(b"G")
-            self.process.stdin.close()
+            self.process.stdin.flush()
+            if not interactive:
+                self.process.stdin.close()
         else:
-            self.process = subprocess.Popen(command, cwd=cwd, stdin=subprocess.DEVNULL,
-                                            stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+            stream = open(input_path, "rb") if input_path else None
+            try:
+                self.process = subprocess.Popen(command, cwd=cwd, stdin=stream if stream else (subprocess.PIPE if interactive else subprocess.DEVNULL),
+                                                stdout=log, stderr=stderr, env=env, start_new_session=True)
+            finally:
+                if stream:
+                    stream.close()
         return self.process
 
     def stop(self):
@@ -154,3 +164,29 @@ class ProcessTree:
                 except (OSError, subprocess.SubprocessError, KeyboardInterrupt) as exc:
                     errors.append(f"process reap: {exc}")
         return "; ".join(errors)
+
+
+class ProcessCleanupError(RuntimeError):
+    pass
+
+
+def capture_tree(command, *, timeout, env=None, cwd=None):
+    with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
+        tree = ProcessTree()
+        timed_out = False
+        try:
+            process = tree.start(command, cwd, out, stderr=err, env=env)
+            try:
+                code = process.wait(timeout=timeout)
+            except subprocess.TimeoutExpired:
+                timed_out = True
+        finally:
+            cleanup = tree.stop()
+        out.seek(0)
+        err.seek(0)
+        stdout, stderr = out.read(), err.read()
+        if cleanup:
+            raise ProcessCleanupError(("Command timed out; " if timed_out else "") + cleanup)
+        if timed_out:
+            raise subprocess.TimeoutExpired(command, timeout, output=stdout, stderr=stderr)
+        return subprocess.CompletedProcess(command, code, stdout, stderr)

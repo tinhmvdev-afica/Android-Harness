@@ -7,7 +7,7 @@ import getpass
 import json
 import math
 import os
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 import re
 import shutil
 import sqlite3
@@ -35,9 +35,9 @@ def digest(path):
 
 
 def inside(root, relative):
-    if not isinstance(relative, str) or not relative or Path(relative).is_absolute():
+    if not isinstance(relative, str) or not relative or PureWindowsPath(relative).anchor:
         raise HarnessError(f"Expected relative workspace path: {relative!r}")
-    path = (root / relative).resolve()
+    path = (root / relative.replace("\\", "/")).resolve()
     if not path.is_relative_to(root.resolve()):
         raise HarnessError(f"Path escapes workspace: {relative}")
     return path
@@ -252,7 +252,7 @@ class Project:
                 try:
                     valid = self.artifacts(stage) == json.loads(row["artifacts"])
                     self.verify_snapshot(stage, row)
-                except (HarnessError, OSError, subprocess.SubprocessError):
+                except (HarnessError, OSError, subprocess.SubprocessError, TypeError, ValueError, KeyError):
                     valid = False
                 if not valid:
                     with self.db:

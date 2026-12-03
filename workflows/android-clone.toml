@@ -18,12 +18,15 @@ checkpoint = true
 
 [[stages]]
 id = "architecture"
+# Consume analysis/data-model.json and its E evidence IDs when available.
+# Recovered classes are not automatically Room entities; document proposed schema decisions separately.
 command = []
 outputs = ["specification/constitution.md"]
 checkpoint = true
 
 [[stages]]
 id = "specification"
+# Include the validated data-model contract as input; retain unknown units/defaults/persistence gaps.
 command = []
 outputs = ["specification/spec.md", "specification/plan.md", "specification/tasks.md"]
 checkpoint = true

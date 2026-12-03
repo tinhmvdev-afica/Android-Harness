@@ -4,5 +4,6 @@ __pycache__/
 build/
 dist/
 workspace/
+*.log
 workflows/*.local.toml
 workflows/*.evidence.json

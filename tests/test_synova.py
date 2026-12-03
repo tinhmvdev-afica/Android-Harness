@@ -110,13 +110,25 @@ class SynovaTests(unittest.TestCase):
 
     def test_active_template_rejected_and_evidence_html_escaped(self):
         self.frozen["core_functions"][0]["name"] = '<script>alert("x")</script>'
+        self.value["summary"] = 'Builder.url(...) and @Import are part of the code.'
         output, _, _ = render(self.frozen, self.value)
         self.assertIn("&lt;script&gt;", output)
-        for injection in ('<script>bad()</script>', '<img src="https://example.com/track">', '<style>@import "https://example.com";</style>', '<div onclick="bad()">x</div>'):
+        for injection in ('<script>bad()</script>', '<img src="https://example.com/track">', '<style>@import "https://example.com";</style>', '<div onclick="bad()">x</div>', '<a href>', '<img src>', '<div style="background:url(test)">'):
             bundle = deepcopy(self.frozen)
             bundle["synova"]["template"]["text"] += injection
             with self.assertRaises(HarnessError):
                 render(bundle, self.value)
+
+    def test_trailing_metadata_permitted_only_on_original_manual_jpeg(self):
+        from ach.manual_screenshots import image_size
+        image=self.root/'original.jpg'
+        image.write_bytes(self.jpeg + b'\0trailing data')
+        self.assertEqual(image_size(image),(1,1))
+        with self.assertRaises(HarnessError):
+            jpeg_dimensions(image.read_bytes())
+        image.write_bytes(self.jpeg[:-2])
+        with self.assertRaises(HarnessError):
+            image_size(image)
 
     def test_approved_scope_survives_runner_archival(self):
         workflow = self.root / "workflow.toml"

@@ -366,5 +366,17 @@ checkpoint = false
         self.assertEqual(runner.returncode, 0, stderr)
 
 
+    def test_missing_or_malformed_recorded_hashes_block_review(self):
+        self.make()
+        with self.project() as p:
+            (self.root/'analysis/out.txt').write_text('output')
+            for bad in (None, '{bad json'):
+                with p.db:
+                    p.db.execute("UPDATE stages SET state='WAITING_APPROVAL', artifacts=? WHERE id='analysis'",(bad,))
+                with self.assertRaisesRegex(HarnessError,'artifacts changed'):
+                    p.decide('analysis',True,'review')
+                self.assertEqual(p.rows()[0]['state'],'BLOCKED')
+
+
 if __name__ == "__main__":
     unittest.main()

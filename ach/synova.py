@@ -19,11 +19,11 @@ from ach.engine import HarnessError, digest
 from ach.integrations import documentation_input, run_codex, write_json
 
 PRIORITIES = ("Bắt buộc", "Nên có", "Phụ")
-STATUSES = {"historical": "Khảo sát trước", "observed": "Đã quan sát trong phiên này", "partial": "Quan sát một phần", "code_only": "Chỉ có bằng chứng tĩnh", "inferred": "Suy luận"}
+STATUSES = {"historical": "Khảo sát trước", "observed": "Đã quan sát trong phiên này", "partial": "Quan sát một phần", "code_only": "Chỉ có bằng chứng tĩnh", "inferred": "Suy luận", "user_approved": "Luồng suy đoán đã được người dùng duyệt; chưa chạy thử trên thiết bị"}
 STR = {"type": "string"}
 STRINGS = {"type": "array", "items": STR}
 FLOW_FIELDS = {"name": STR, "steps": STRINGS, "evidence_ids": STRINGS,
-               "status": {"type": "string", "enum": list(STATUSES)}, "unknowns": STRINGS}
+               "status": {"type": "string", "enum": [s for s in STATUSES if s != 'user_approved']}, "unknowns": STRINGS}
 FIELDS = {"summary": STR, "flows": {"type": "array", "items": {"type": "object", "additionalProperties": False,
           "properties": FLOW_FIELDS, "required": list(FLOW_FIELDS)}}, "risks": STRINGS, "questions": STRINGS}
 SCHEMA = {"type": "object", "additionalProperties": False, "properties": FIELDS, "required": list(FIELDS)}
@@ -46,7 +46,7 @@ def sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def jpeg_dimensions(data):
+def jpeg_dimensions(data, *, max_edge=1080):
     # Read SOF dimensions without an imaging dependency; the bundle supplies JPEG-80 captures.
     require(data.startswith(b"\xff\xd8") and data.endswith(b"\xff\xd9"), "Expected JPEG image")
     i = 2
@@ -67,7 +67,7 @@ def jpeg_dimensions(data):
         if marker in {0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7, 0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF}:
             require(size >= 8, "Invalid JPEG frame")
             height, width = struct.unpack(">HH", data[i + 3:i + 7])
-            require(min(width, height) > 0 and max(width, height) <= 1080, "JPEG long edge must be <=1080")
+            require(min(width, height) > 0 and (max_edge is None or max(width, height) <= max_edge), "JPEG long edge must be <=1080")
             return width, height
         i += size
     raise HarnessError("JPEG frame dimensions missing")
@@ -87,8 +87,9 @@ def validate_bundle(bundle):
         require(re.fullmatch(r"[A-Za-z0-9_-]+", key), "Invalid evidence ID")
         require(nonempty(record["origin"]) and nonempty(record["text"]), "Empty evidence record")
         require(record["sha256"] == sha(record["text"].encode("utf-8")), "Evidence text hash mismatch: " + key)
-    require(bool(bundle["core_functions"]) or bundle.get("scope") == "fresh-device-survey", "Core functions are required")
-    require(bool(bundle["screens"]) or bundle.get("scope") == "fresh-device-survey", "Historical report requires screens")
+    image_scope = bundle.get('scope') in {'fresh-device-survey', 'manual-screenshots'}
+    require(bool(bundle["core_functions"]) or image_scope, "Core functions are required")
+    require(bool(bundle["screens"]) or image_scope, "Historical report requires screens")
     for i, core in enumerate(bundle["core_functions"], 1):
         require(core["id"] == f"CF{i:02}", "Core IDs must be unique and sequential")
         require(core["priority"] in PRIORITIES, "Invalid core priority")
@@ -122,23 +123,42 @@ def prepare(kit, bundle_path, output):
 def validate_response(value, bundle):
     require(isinstance(value, dict) and set(value) == set(FIELDS), "Invalid Synova response fields")
     require(nonempty(value["summary"]) and strings(value["risks"]) and strings(value["questions"]), "Incomplete Synova response")
-    require(isinstance(value["flows"], list) and bool(value["flows"]), "Missing screen flows")
+    require(isinstance(value["flows"], list) and (bool(value["flows"]) or bundle.get('scope') == 'manual-screenshots'), "Missing screen flows")
     for flow in value["flows"]:
         require(isinstance(flow, dict) and set(flow) == set(FLOW_FIELDS), "Invalid flow fields")
         require(nonempty(flow["name"]) and strings(flow["steps"]) and len(flow["steps"]) >= 2, "Flow needs at least two screens")
         require(flow["status"] in STATUSES and strings(flow["unknowns"], True), "Invalid flow status")
+        require(flow['status'] != 'user_approved' or bundle.get('scope') == 'manual-screenshots', 'User flow approval requires manual screenshot provenance')
+        require(bundle.get('scope') != 'manual-screenshots' or flow['status'] != 'observed', 'Manual screenshots cannot prove an observed device flow')
         require(strings(flow["evidence_ids"]) and set(flow["evidence_ids"]) <= bundle["records"].keys(), "Unknown flow evidence ID")
 
 
 class OfflineHTML(HTMLParser):
+    in_style = False
+
+    def check_css(self, css):
+        require(not re.search(r"@import|url\s*\(|expression\s*\(", css, re.I), "External/active CSS forbidden")
+
     def handle_starttag(self, tag, attrs):
         require(tag not in {"script", "iframe", "object", "embed", "link", "base", "form", "meta-refresh"}, "Active or external HTML is forbidden")
+        if tag == "style":
+            self.in_style = True
         for key, value in attrs:
             require(not key.lower().startswith("on"), "HTML event handlers are forbidden")
+            if key == "style":
+                self.check_css(value or "")
             if key in {"src", "srcset", "href", "action"}:
-                allowed = (tag == "img" and key == "src" and value.startswith("data:image/jpeg;base64,")) or (tag == "a" and key == "href" and (value.startswith("https://") or value.startswith("#")))
+                allowed = value and ((tag == "img" and key == "src" and value.startswith("data:image/jpeg;base64,")) or (tag == "a" and key == "href" and value.startswith(("https://", "#"))))
                 require(allowed, "External report dependency or unsafe URL")
             require(not (tag == "meta" and key == "http-equiv"), "HTTP directives forbidden")
+
+    def handle_data(self, data):
+        if self.in_style:
+            self.check_css(data)
+
+    def handle_endtag(self, tag):
+        if tag == "style":
+            self.in_style = False
 
 
 def fill(template, values):
@@ -149,7 +169,7 @@ def md(value):
     return html.escape(str(value)).replace("|", "&#124;").replace("\r", " ").replace("\n", " ")
 
 
-def render(bundle, value):
+def render(bundle, value, *, evidence_link="../analysis/synova-evidence.json"):
     validate_response(value, bundle)
     esc = html.escape
     template = bundle["synova"]["template"]["text"].replace("\r\n", "\n")
@@ -170,7 +190,7 @@ def render(bundle, value):
     flow_block = '<h3>{{TEN_LUONG_CHINH}}</h3>\n  <div class="flow">{{Màn A → Màn B → Màn C}}</div>'
     require(flow_block in template, "Synova flow template changed")
     flow_texts = [(f, " → ".join(f["steps"]) + ". " + STATUSES[f["status"]] + "." + (" Ghi chú kiểm chứng: " + "; ".join(f["unknowns"]) if f["unknowns"] else "")) for f in value["flows"]]
-    template = template.replace(flow_block, "\n".join(fill(flow_block, {"TEN_LUONG_CHINH": esc(f["name"]), "Màn A → Màn B → Màn C": esc(text)}) for f, text in flow_texts))
+    template = template.replace(flow_block, "\n".join(fill(flow_block, {"TEN_LUONG_CHINH": esc(f["name"]), "Màn A → Màn B → Màn C": esc(text)}) for f, text in flow_texts) or '<p class="muted">Chưa đủ bằng chứng nối luồng giữa các ảnh; không tự tạo mũi tên từ thứ tự file.</p>')
     metadata = bundle["metadata"]
     values = dict(zip(("TEN_APP_MAU", "TEN_INTERN", "NGAY", "LINK_APP_MAU", "LUOT_TAI", "RATING", "ADS_IAP", "LOAI_ADS — O_MAN_NAO / IAP / PAYWALL"),
                       (metadata["name"], metadata["author"], metadata["date"], metadata["store_url"], metadata["downloads"], metadata["rating"], metadata["monetization"], metadata["monetization"])))
@@ -181,8 +201,10 @@ def render(bundle, value):
     values["CAU_HOI — CAC_PHUONG_AN — DE_XUAT"] = "</li><li>".join(esc(x) for x in value["questions"])
     rendered = fill(template, values)
     require("{{" not in rendered and len(rendered.encode("utf-8")) < 15_000_000, "Unfilled template or HTML >=15MB")
-    require(not re.search(r"@import|url\s*\(|expression\s*\(", rendered, re.I), "External/active CSS forbidden")
-    OfflineHTML().feed(rendered)
+    parser = OfflineHTML()
+    parser.feed(rendered)
+    parser.close()
+    require(not parser.in_style, "Unclosed style element")
     core_md = ["# " + md(metadata["name"]), "", "Trạng thái: CHỜ DUYỆT", "", "App mẫu: " + metadata["store_url"], "",
                " ".join(md(x) for x in bundle["scope_notes"]), "", '| Mã | Chức năng | Ưu tiên | Tiêu chí "đúng" |', "|---|---|---|---|"]
     core_md += ["| " + " | ".join(md(c[k]) for k in ("id", "name", "priority", "criteria")) + " |" for c in bundle["core_functions"]]
@@ -192,7 +214,7 @@ def render(bundle, value):
     flows_md = ["# Luồng màn hình — CHỜ DUYỆT", "", " ".join(md(x) for x in bundle["scope_notes"])]
     for f, text in flow_texts:
         flows_md += ["", "## " + md(f["name"]), "", md(text), "", "Bằng chứng: " + ", ".join(f["evidence_ids"])]
-    flows_md += ["", "Các ID trỏ tới records trong [bộ bằng chứng](../analysis/synova-evidence.json)."]
+    flows_md += ["", f"Các ID trỏ tới records trong [bộ bằng chứng]({evidence_link})."]
     return rendered, "\n".join(core_md) + "\n", "\n".join(flows_md) + "\n"
 
 
